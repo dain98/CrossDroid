@@ -14,7 +14,9 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import de.radicalfishgames.crosscode.features.*
 import de.radicalfishgames.crosscode.gamelisteners.GameEventManager
+import de.radicalfishgames.crosscode.steam.AchievementQueue
 import de.radicalfishgames.crosscode.steam.SteamCloudSync
+import de.radicalfishgames.crosscode.steam.syncProgress
 import org.json.JSONTokener
 import java.io.File
 
@@ -83,6 +85,14 @@ class GameActivity : AppCompatActivity() {
             OverlayScaleFeature(gameWrapper, this)
         ))
 
+        val steam = getSharedPreferences("steam", MODE_PRIVATE)
+        steam.getString("account", null)?.let { account ->
+            val achievements = AchievementQueue(steam, account)
+            if (achievements.enabled) {
+                gameWrapper.features.add(AchievementFeature(gameWrapper, this, achievements::enqueue))
+            }
+        }
+
         // Bridge the in-game "Exit" button (added by QuitMenuFeature) to the cloud-save quit flow.
         gameWrapper.exposeJSInterface(QuitBridge(), "CCAndroid")
 
@@ -124,7 +134,9 @@ class GameActivity : AppCompatActivity() {
             }
 
             val offlineSession = prefs.getBoolean("sessionOffline", false)
-            if (offlineSession || account == null || token == null || !saveFile.exists() || saveFile.length() == 0L) {
+            val hasSave = saveFile.length() > 0L
+            if (offlineSession || account == null || token == null ||
+                (!hasSave && !AchievementQueue(prefs, account).hasPending())) {
                 // Offline this session (manual toggle, or couldn't reach Steam at launch), not signed
                 // in, or nothing to push: keep the save local and DON'T attempt the cloud. The next
                 // online PLAY reconciles it via lastSyncedSha (local-changed -> pushed up).
@@ -146,17 +158,10 @@ class GameActivity : AppCompatActivity() {
                     val sync = SteamCloudSync(account, token)
                     try {
                         if (sync.connect() == SteamCloudSync.ConnectResult.OK) {
-                            val name = sync.findSave()?.name ?: "%WinAppDataLocal%cc.save"
-                            msg = when (sync.push(name, saveFile)) {
-                                SteamCloudSync.PushResult.UPLOADED, SteamCloudSync.PushResult.UNCHANGED -> {
-                                    prefs.edit().putString("lastSyncedSha", SteamCloudSync.sha1Hex(saveFile)).apply()
-                                    "Progress saved to Steam Cloud."
-                                }
-                                SteamCloudSync.PushResult.REFUSED_SMALLER ->
-                                    "Your cloud save looks more complete — saved this run locally and left the cloud untouched."
-                                SteamCloudSync.PushResult.FAILED ->
-                                    "Couldn't upload to Steam Cloud — saved locally, will retry next time."
-                            }
+                            msg = syncProgress(
+                                save = { if (hasSave) uploadSave(sync, prefs, saveFile) else "No save to upload." },
+                                flushAchievements = { sync.syncAchievements(prefs) },
+                            )
                         } else {
                             msg = "Couldn't reach Steam Cloud — saved locally, will retry next time."
                         }
@@ -174,6 +179,20 @@ class GameActivity : AppCompatActivity() {
                 }
             }.apply { isDaemon = true; name = "QuitPush"; start() }
         })
+    }
+
+    private fun uploadSave(sync: SteamCloudSync, prefs: SharedPreferences, file: File): String {
+        val name = sync.findSave()?.name ?: "%WinAppDataLocal%cc.save"
+        return when (sync.push(name, file)) {
+            SteamCloudSync.PushResult.UPLOADED, SteamCloudSync.PushResult.UNCHANGED -> {
+                prefs.edit().putString("lastSyncedSha", SteamCloudSync.sha1Hex(file)).apply()
+                "Progress saved to Steam Cloud."
+            }
+            SteamCloudSync.PushResult.REFUSED_SMALLER ->
+                "Your cloud save looks more complete — saved this run locally and left the cloud untouched."
+            SteamCloudSync.PushResult.FAILED ->
+                "Couldn't upload to Steam Cloud — saved locally, will retry next time."
+        }
     }
 
     private fun returnToLauncher() {
