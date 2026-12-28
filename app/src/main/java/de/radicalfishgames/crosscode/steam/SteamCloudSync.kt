@@ -23,6 +23,18 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
+// Save failures still reach the caller's local-save fallback. Flush before it disconnects;
+// syncAchievements reports a pending batch as false rather than throwing.
+internal inline fun syncProgress(save: () -> String, flushAchievements: () -> Boolean): String {
+    val flushed: Boolean
+    val message = try {
+        save()
+    } finally {
+        flushed = flushAchievements()
+    }
+    return if (flushed) message else "$message Achievements pending."
+}
+
 // Logs in with a stored refresh token and syncs Steam Cloud files for CrossCode (app 368340).
 // PULL = download a cloud file to disk (the file CloudSaveFeature injects into localStorage before boot).
 // Steam serves cloud files via a one-shot HTTPS URL; large files come back zipped.

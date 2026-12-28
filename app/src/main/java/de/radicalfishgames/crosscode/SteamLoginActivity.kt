@@ -35,6 +35,7 @@ import de.radicalfishgames.crosscode.steam.AchievementQueue
 import de.radicalfishgames.crosscode.steam.SteamAuth
 import de.radicalfishgames.crosscode.steam.SteamCloudSync
 import de.radicalfishgames.crosscode.steam.SteamDepotDownloader
+import de.radicalfishgames.crosscode.steam.syncProgress
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -334,6 +335,7 @@ class SteamLoginActivity : AppCompatActivity() {
     //   • both changed since last sync  -> ASK which to use (the other is backed up)
     // Only an actual auth rejection clears the token.
     private fun play() {
+        if (!playButton.isEnabled) return
         val account = prefs.getString("account", null)
         val token = prefs.getString("token", null)
         if (account == null || token == null) { renderState(); return }
@@ -371,48 +373,47 @@ class SteamLoginActivity : AppCompatActivity() {
                     }
                     SteamCloudSync.ConnectResult.OK -> {
                         prefs.edit().putBoolean("sessionOffline", false).apply()  // online this session
-                        val cloud = sync.findSave()
-                        when {
-                            cloud == null -> {
-                                msg = if (localSha != null) "No cloud save yet — playing your local save."
-                                      else "No cloud save yet — starting fresh."
-                                launch = true
-                            }
-                            localSha == cloud.shaHex -> {                       // already identical
-                                lastSyncedSha = localSha; msg = "Save is up to date — launching…"; launch = true
-                            }
-                            localSha == null -> {                               // nothing local -> take cloud
-                                if (sync.pull(cloud.name, dest)) {
-                                    lastSyncedSha = SteamCloudSync.sha1Hex(dest); msg = "Cloud save downloaded — launching…"; launch = true
-                                } else msg = "Couldn't download your cloud save. Try again."
-                            }
-                            else -> {
+                        msg = syncProgress(
+                            save = {
+                                val cloud = sync.findSave()
                                 val base = lastSyncedSha
-                                val localChanged = localSha != base
-                                val cloudChanged = cloud.shaHex != base
                                 when {
-                                    !localChanged && cloudChanged -> {          // cloud moved on -> pull
-                                        if (sync.pull(cloud.name, dest)) {
-                                            lastSyncedSha = SteamCloudSync.sha1Hex(dest); msg = "Updated from Steam Cloud — launching…"; launch = true
-                                        } else msg = "Couldn't download your cloud save. Try again."
+                                    cloud == null -> {
+                                        launch = true
+                                        if (localSha != null) "No cloud save yet — playing your local save."
+                                        else "No cloud save yet — starting fresh."
                                     }
-                                    localChanged && !cloudChanged -> {          // local moved on (e.g. offline progress) -> push
-                                        msg = when (sync.push(cloud.name, dest)) {
+                                    localSha == cloud.shaHex -> {
+                                        lastSyncedSha = localSha
+                                        launch = true
+                                        "Save is up to date — launching…"
+                                    }
+                                    localSha == null || localSha == base -> {
+                                        if (sync.pull(cloud.name, dest)) {
+                                            lastSyncedSha = SteamCloudSync.sha1Hex(dest)
+                                            launch = true
+                                            if (localSha == null) "Cloud save downloaded — launching…"
+                                            else "Updated from Steam Cloud — launching…"
+                                        } else "Couldn't download your cloud save. Try again."
+                                    }
+                                    cloud.shaHex == base -> {
+                                        launch = true
+                                        when (sync.push(cloud.name, dest)) {
                                             SteamCloudSync.PushResult.UPLOADED, SteamCloudSync.PushResult.UNCHANGED -> {
                                                 lastSyncedSha = localSha; "Synced your progress to Steam Cloud — launching…"
                                             }
                                             SteamCloudSync.PushResult.REFUSED_SMALLER -> "Kept your cloud save (it looks more complete) — playing your local save."
                                             SteamCloudSync.PushResult.FAILED -> "Couldn't upload right now — playing local, will retry on quit."
                                         }
-                                        launch = true
                                     }
-                                    else -> {                                   // both changed (or no baseline) -> ask
+                                    else -> {
                                         conflict = ConflictInfo(account, token, cloud.name, cloud.timestampMillis, dest.lastModified())
+                                        ""
                                     }
                                 }
-                            }
-                        }
-                        if (!sync.syncAchievements(prefs)) msg += " Achievements pending."
+                            },
+                            flushAchievements = { sync.syncAchievements(prefs) },
+                        )
                     }
                 }
             } catch (t: Throwable) {
@@ -643,6 +644,7 @@ class SteamLoginActivity : AppCompatActivity() {
     private fun setBusy(busy: Boolean, msg: String = "") = runOnUiThread {
         progress.visibility = if (busy) View.VISIBLE else View.GONE
         playButton.isEnabled = !busy
+        offlineToggle.isEnabled = !busy
         achievementToggle.isEnabled = !busy
         findViewById<View>(R.id.sign_out_button).isEnabled = !busy
         signInButton.isEnabled = !busy
@@ -651,9 +653,12 @@ class SteamLoginActivity : AppCompatActivity() {
     }
 
     // Controller A button activates the focused control (D-pad/Center/Enter already do).
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BUTTON_A) {
-            currentFocus?.let { it.performClick(); return true }
+            currentFocus?.let {
+                it.activateFromController(event)
+                return true
+            }
         }
         return super.onKeyDown(keyCode, event)
     }
@@ -680,4 +685,9 @@ class SteamLoginActivity : AppCompatActivity() {
         // Steam's default (no custom avatar) image hash.
         private const val DEFAULT_AVATAR = "fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb"
     }
+}
+
+// performClick() bypasses Android's disabled-state check. One press must trigger at most one action.
+internal fun View.activateFromController(event: KeyEvent) {
+    if (isEnabled && event.repeatCount == 0) performClick()
 }

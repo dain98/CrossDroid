@@ -16,6 +16,7 @@ import de.radicalfishgames.crosscode.features.*
 import de.radicalfishgames.crosscode.gamelisteners.GameEventManager
 import de.radicalfishgames.crosscode.steam.AchievementQueue
 import de.radicalfishgames.crosscode.steam.SteamCloudSync
+import de.radicalfishgames.crosscode.steam.syncProgress
 import org.json.JSONTokener
 import java.io.File
 
@@ -157,8 +158,10 @@ class GameActivity : AppCompatActivity() {
                     val sync = SteamCloudSync(account, token)
                     try {
                         if (sync.connect() == SteamCloudSync.ConnectResult.OK) {
-                            msg = if (hasSave) uploadSave(sync, prefs, saveFile) else "No save to upload."
-                            if (!sync.syncAchievements(prefs)) msg += " Achievements pending."
+                            msg = syncProgress(
+                                save = { if (hasSave) uploadSave(sync, prefs, saveFile) else "No save to upload." },
+                                flushAchievements = { sync.syncAchievements(prefs) },
+                            )
                         } else {
                             msg = "Couldn't reach Steam Cloud — saved locally, will retry next time."
                         }

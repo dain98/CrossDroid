@@ -5,6 +5,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -54,6 +55,47 @@ class AchievementQueueTest {
             assertEquals(setOf("b", "c"), names)
             AchievementResult(names)
         }
+        assertFalse(first.hasPending())
+    }
+
+    @Test fun saveFailureStillFlushesAndPropagatesForLocalFallback() {
+        first.enabled = true
+        first.enqueue("normal-trees_1")
+        val failure = IOException("cloud save unavailable")
+        try {
+            syncProgress(
+                save = { throw failure },
+                flushAchievements = {
+                    first.flush { names ->
+                        assertEquals(setOf("normal-trees_1"), names)
+                        AchievementResult(names)
+                    }
+                },
+            )
+            error("save failure was swallowed")
+        } catch (e: IOException) {
+            assertSame(failure, e)
+        }
+        assertFalse(first.hasPending())
+    }
+
+    @Test fun unconfirmedUnlockSurvivesSaveFailureAndRetriesOnNextSync() {
+        first.enabled = true
+        first.enqueue("normal-trees_1")
+        val attempts = mutableListOf<Set<String>>()
+        fun flush() = first.flush { names ->
+            attempts.add(names)
+            AchievementResult(if (attempts.size == 3) names else emptySet())
+        }
+        try {
+            syncProgress({ throw IOException("commit failed") }, ::flush)
+            error("save failure was swallowed")
+        } catch (_: IOException) {
+            assertTrue(first.hasPending())
+        }
+        assertEquals("Saved. Achievements pending.", syncProgress({ "Saved." }, ::flush))
+        assertEquals("Saved.", syncProgress({ "Saved." }, ::flush))
+        assertEquals(List(3) { setOf("normal-trees_1") }, attempts)
         assertFalse(first.hasPending())
     }
 
