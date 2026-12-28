@@ -14,6 +14,7 @@ android {
         versionCode 4
         versionName "2.0.2"
         multiDexEnabled true
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -49,6 +50,10 @@ dependencies {
 
     // Steam client (Java port of SteamKit2): login + depot download + cloud-save sync.
     implementation 'in.dragonbra:javasteam:1.6.0'
+    // The stats handler uses JavaSteam's protobuf messages directly (runtime dependency in 1.6).
+    implementation 'com.google.protobuf:protobuf-java:4.29.2'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
     // JavaSteam's CryptoHelper needs the full BouncyCastle JCE provider; Android only ships a
     // stripped com.android.org.bouncycastle, so bundle the real one explicitly.
     implementation 'org.bouncycastle:bcprov-jdk18on:1.78.1'

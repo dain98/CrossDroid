@@ -16,6 +16,10 @@ controller, and sync your progress back to **Steam Cloud** when you quit. Built 
 - **Sign in with Steam** — username/password *or* QR code (scan with the Steam Mobile app).
 - **Steam Cloud saves** — **PLAY** pulls your latest cloud save before launch; quitting uploads your
   progress back, so you can hop between PC and handheld.
+- **Steam achievements** (optional) — enable **Steam achievements** on the signed-in launcher to
+  sync newly earned trophies with Steam on quit, without opening the PC game. Offline or unconfirmed
+  unlocks wait for your next online PLAY. Turning the option off discards that account's pending
+  unlocks, not achievements already on Steam. This uses an unofficial Steam client; use trusted mods only.
 - **Controller-first** — physical gamepads work in-game, and the launcher is D-pad navigable.
 - **In-game Exit** — restores the "Exit" option CrossCode hides on non-desktop, wired to the
   cloud-save-on-quit flow.

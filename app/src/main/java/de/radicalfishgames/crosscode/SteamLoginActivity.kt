@@ -31,6 +31,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import de.radicalfishgames.crosscode.steam.AchievementQueue
 import de.radicalfishgames.crosscode.steam.SteamAuth
 import de.radicalfishgames.crosscode.steam.SteamCloudSync
 import de.radicalfishgames.crosscode.steam.SteamDepotDownloader
@@ -60,6 +61,7 @@ class SteamLoginActivity : AppCompatActivity() {
     private lateinit var qrButton: MaterialButton
     private lateinit var playButton: MaterialButton
     private lateinit var offlineToggle: CheckBox
+    private lateinit var achievementToggle: CheckBox
     private lateinit var avatar: ShapeableImageView
 
     @Volatile private var profileRefreshing = false
@@ -87,6 +89,7 @@ class SteamLoginActivity : AppCompatActivity() {
         qrButton = findViewById(R.id.qr_button)
         playButton = findViewById(R.id.play_button)
         offlineToggle = findViewById(R.id.offline_toggle)
+        achievementToggle = findViewById(R.id.achievement_toggle)
         avatar = findViewById(R.id.avatar)
 
         // Keep the pixel-art logo crisp instead of bilinear-smeared when scaled up.
@@ -115,6 +118,26 @@ class SteamLoginActivity : AppCompatActivity() {
             signedOutGroup.visibility = View.GONE
             signedInGroup.visibility = View.VISIBLE
             offlineToggle.isChecked = playOffline
+            val achievements = AchievementQueue(prefs, account)
+            achievementToggle.isChecked = achievements.enabled
+            achievementToggle.setOnClickListener {
+                if (!achievementToggle.isChecked) {
+                    achievements.enabled = false
+                } else {
+                    achievementToggle.isChecked = false
+                    AlertDialog.Builder(this)
+                        .setTitle("Sync Steam achievements?")
+                        .setMessage("CrossDroid will submit new trophies to your Steam account on quit. " +
+                            "Offline unlocks wait until you play online. Turning this off discards pending unlocks.\n\n" +
+                            "This is an unofficial Steam integration. Only use mods you trust.")
+                        .setPositiveButton("Enable") { _, _ ->
+                            achievements.enabled = true
+                            achievementToggle.isChecked = true
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            }
             updatePlayLabel()
             refreshAccountLine()
             loadAvatar()
@@ -389,6 +412,7 @@ class SteamLoginActivity : AppCompatActivity() {
                                 }
                             }
                         }
+                        if (!sync.syncAchievements(prefs)) msg += " Achievements pending."
                     }
                 }
             } catch (t: Throwable) {
@@ -619,6 +643,8 @@ class SteamLoginActivity : AppCompatActivity() {
     private fun setBusy(busy: Boolean, msg: String = "") = runOnUiThread {
         progress.visibility = if (busy) View.VISIBLE else View.GONE
         playButton.isEnabled = !busy
+        achievementToggle.isEnabled = !busy
+        findViewById<View>(R.id.sign_out_button).isEnabled = !busy
         signInButton.isEnabled = !busy
         qrButton.isEnabled = !busy
         if (msg.isNotEmpty()) status.text = msg

@@ -199,15 +199,33 @@
                         android:textSize="12sp"
                         android:gravity="center" />
 
-                    <CheckBox
-                        android:id="@+id/offline_toggle"
-                        android:layout_width="wrap_content"
+                    <LinearLayout
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="6dp"
-                        android:text="Play offline (skip cloud sync)"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp"
-                        android:buttonTint="@color/play_cyan" />
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <CheckBox
+                            android:id="@+id/offline_toggle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Play offline"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
+                            android:buttonTint="@color/play_cyan" />
+
+                        <CheckBox
+                            android:id="@+id/achievement_toggle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="12dp"
+                            android:saveEnabled="false"
+                            android:text="Steam achievements"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="13sp"
+                            android:buttonTint="@color/play_cyan" />
+                    </LinearLayout>
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/sign_out_button"

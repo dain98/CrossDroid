@@ -1,5 +1,6 @@
 package de.radicalfishgames.crosscode.steam
 
+import android.content.SharedPreferences
 import android.util.Log
 import `in`.dragonbra.javasteam.enums.EPersonaState
 import `in`.dragonbra.javasteam.enums.EResult
@@ -31,6 +32,17 @@ class SteamCloudSync(private val accountName: String, private val refreshToken: 
     private val manager = CallbackManager(client)
     private val steamUser: SteamUser = client.getHandler(SteamUser::class.java)!!
     private val cloud: SteamCloud = client.getHandler(SteamCloud::class.java)!!
+    private val achievements = SteamAchievements(client)
+
+    // Called on the cloud worker after save reconciliation, never for profile-only logins.
+    internal fun syncAchievements(prefs: SharedPreferences): Boolean {
+        return try {
+            AchievementQueue(prefs, accountName).flush(achievements::sync)
+        } catch (e: Exception) {
+            Log.w("CrossCode", "[Steam] Achievement sync pending", e)
+            false
+        }
+    }
 
     @Volatile private var pumping = false
     private var pumpThread: Thread? = null
